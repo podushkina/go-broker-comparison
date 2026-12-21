@@ -1,62 +1,75 @@
-# Kafka vs RabbitMQ
+# Сравнительный анализ Kafka и RabbitMQ
 
-Experimental comparison of Apache Kafka and RabbitMQ using Go.
+Исследование архитектурных особенностей и производительности
+брокеров сообщений Apache Kafka и RabbitMQ на языке Go.
 
-## Architecture
+## Архитектура
 
-The project consists of two services:
-- Producer — generates order events.
-- Consumer — processes events and acknowledges messages.
+Проект состоит из двух сервисов:
 
-Both services support Kafka and RabbitMQ through a shared broker interface.
+- Producer — генерация и публикация событий заказов.
+- Consumer — получение, валидация и обработка событий.
 
-## Usage
+Взаимодействие с брокерами реализовано через общие интерфейсы,
+что позволяет сравнивать их при одинаковой бизнес-логике.
 
-Requirements: Go, Docker Compose, Python 3.
+## Запуск
 
-Run the experiments:
+Требования: Go, Docker Compose, Python 3.
+
+Запуск экспериментов:
 
     make experiments
 
-Run unit tests:
+Запуск тестов:
 
     make test
 
-## Benchmark results
+## Условия эксперимента
 
-Kafka 3.9.1 and RabbitMQ 4.1.4.
-Single producer and consumer, synchronous publishing,
-one partition or queue, messages approximately 1 KB.
+- Apache Kafka 3.9.1, RabbitMQ 4.1.4.
+- Один отправитель и один потребитель.
+- Синхронное подтверждение публикаций.
+- Размер сообщения около 1 КБ.
+- Одна партиция Kafka и одна очередь RabbitMQ.
 
-### Throughput (messages/sec)
+## Результаты
 
-| Messages | Kafka | RabbitMQ |
+### Пропускная способность (сообщений/с)
+
+| Количество сообщений | Kafka | RabbitMQ |
 |---:|---:|---:|
-| 1,000 | 640.75 | 910.98 |
-| 10,000 | 1028.10 | 874.69 |
+| 1 000 | 640,75 | 910,98 |
+| 10 000 | 1 028,10 | 874,69 |
 
-### Latency (p95, ms)
+### Задержка p95 (мс)
 
-| Target rate | Kafka | RabbitMQ |
+| Нагрузка, сообщений/с | Kafka | RabbitMQ |
 |---:|---:|---:|
-| 100 msg/s | 1.308 | 1.177 |
-| 500 msg/s | 5.793 | 1.123 |
+| 100 | 1,308 | 1,177 |
+| 500 | 5,793 | 1,123 |
 
-### Replay
+### Повторное чтение сообщений
 
-Kafka: 30 of 30 messages were read again by a new consumer group.
-RabbitMQ: no acknowledged messages remained in the queue.
+| Брокер | Отправлено | Повторно прочитано |
+|---|---:|---:|
+| Kafka | 30 | 30 |
+| RabbitMQ | 30 | 0 |
 
-All 28,060 measured messages were processed without
-detected duplicates or missing messages.
+В ходе десяти экспериментальных прогонов обработано
+28 060 сообщений без обнаруженных пропусков и дубликатов.
 
-## Conclusion
+## Выводы
 
-Kafka is suitable for retained event streams and independent
-consumer groups. RabbitMQ is suitable for task queues and
-flexible message routing.
+Kafka сохраняет события после их обработки, позволяя
+независимым группам потребителей повторно читать историю.
 
-Performance depends on workload and broker configuration.
-These measurements do not represent maximum broker throughput.
+RabbitMQ ориентирован на распределение задач:
+после подтверждения обработки сообщение удаляется
+из обычной очереди.
 
-[Experiment run and raw results](https://github.com/podushkina/go-broker-comparison/actions/runs/50696129434)
+Результаты производительности зависят от конфигурации
+брокеров и характера нагрузки. Полученные измерения
+не характеризуют предельную производительность систем.
+
+[Данные экспериментов](https://github.com/podushkina/go-broker-comparison/actions/runs/50696129434)
