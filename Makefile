@@ -38,13 +38,7 @@ check:
 	go vet ./...
 	docker compose config --quiet
 
-.PHONY: experiments report submit
+.PHONY: experiments
 experiments: build
 	python3 scripts/experiments.py $(EXPERIMENT_ARGS)
 
-report:
-	python3 scripts/report_results.py
-	@if command -v latexmk >/dev/null 2>&1; then cd report && latexmk -xelatex -interaction=nonstopmode -halt-on-error main.tex; else echo "LaTeX unavailable: upload report/ into Overleaf (XeLaTeX)"; fi
-
-submit: test
-	@status=0; $(MAKE) experiments || status=$$?; $(MAKE) report; report_status=$$?; if [ $$status -ne 0 ]; then exit $$status; fi; exit $$report_status

@@ -1,65 +1,62 @@
-# Kafka vs RabbitMQ — Go experimental stand
+# Kafka vs RabbitMQ
 
-Сравнение Apache Kafka и RabbitMQ (обычные AMQP-очереди) на одинаковом потоке событий заказа. Цель — изучить модель хранения, повторное чтение, подтверждения и производительность при одинаковом синхронном профиле.
+Experimental comparison of Apache Kafka and RabbitMQ using Go.
 
-## Запуск
+## Architecture
 
-Требования: Go 1.23+, Python 3.8+, Docker Compose v2, make. Для локальной сборки PDF — XeLaTeX и latexmk (необязательно).
+The project consists of two services:
+- Producer — generates order events.
+- Consumer — processes events and acknowledges messages.
 
-```bash
-make submit
-```
+Both services support Kafka and RabbitMQ through a shared broker interface.
 
-Укороченный вариант: `make submit EXPERIMENT_ARGS=--quick`. Для повторений: `make submit EXPERIMENT_ARGS=--repeat=3`.
+## Usage
 
-GitHub Actions выполняет полный цикл на Linux при push в main. Вкладка **Actions → Broker experiments and PDF → Artifacts → broker-comparison-results** содержит PDF, CSV, исходники LaTeX и логи. Результаты появляются только после выполнения экспериментов.
+Requirements: Go, Docker Compose, Python 3.
 
-## Архитектура
+Run the experiments:
 
-```mermaid
-flowchart TD
-  P[Producer Go] --> I[Publisher interface]
-  I --> K[Kafka: topic / partition]
-  I --> R[RabbitMQ: exchange / queue]
-  K --> C[Receiver interface]
-  R --> C
-  C --> H[Consumer Go: validation, Handler, ACK / commit]
-```
+    make experiments
 
-| Путь | Назначение |
-| --- | --- |
-| cmd/producer | Генерирует JSON-события, ожидает подтверждение отправки |
-| cmd/consumer | Принимает и обрабатывает события, подтверждает доставку |
-| internal/broker | Общие интерфейсы и адаптеры |
-| internal/event, internal/consumer | Модель, валидация, бизнес-обработка, статистика |
-| internal/observation | CSV-наблюдения |
-| scripts/experiments.py | Запуск и расчёт метрик |
-| scripts/report_results.py | Таблицы, графики и интерпретация измерений |
-| report/main.tex | Отчёт LaTeX |
+Run unit tests:
 
-## Эксперименты
+    make test
 
-- Replay: 30 событий, повторное чтение после подтверждения (новая группа Kafka, обычная очередь RabbitMQ).
-- Throughput: 1000 и 10000 событий, синхронная публикация без ограничения целевого темпа.
-- Latency: целевые 100 и 500 сообщений/с, p50/p95/p99, фактический темп и сквозная пропускная способность.
+## Benchmark results
 
-Каждый прогон использует новый ресурс, 20 событий прогрева и одинаковый payload. Один брокер, один producer, один consumer, Kafka RF=1, одна партиция, acks=all; RabbitMQ durable queue, persistent, publisher confirms, prefetch=1. Это не тест предельной производительности и не проверка кластерного отказа.
+Kafka 3.9.1 and RabbitMQ 4.1.4.
+Single producer and consumer, synchronous publishing,
+one partition or queue, messages approximately 1 KB.
 
-## Данные
+### Throughput (messages/sec)
 
-`results/summary.csv`, `results/replay.json`, `results/environment.json` и исходные файлы в `results/raw/`. Отчёт строится только по полученным результатам. При ошибке сценария журнал сохраняется, а запуск завершается с ненулевым кодом.
+| Messages | Kafka | RabbitMQ |
+|---:|---:|---:|
+| 1,000 | 640.75 | 910.98 |
+| 10,000 | 1028.10 | 874.69 |
 
-## Вручную
+### Latency (p95, ms)
 
-```bash
-make up
-make producer BROKER=kafka COUNT=1000
-make consumer BROKER=kafka COUNT=1000
-make producer BROKER=rabbitmq COUNT=1000
-make consumer BROKER=rabbitmq COUNT=1000
-make down
-```
+| Target rate | Kafka | RabbitMQ |
+|---:|---:|---:|
+| 100 msg/s | 1.308 | 1.177 |
+| 500 msg/s | 5.793 | 1.123 |
 
-Для Kafka можно поменять GROUP при повторном чтении; для RabbitMQ обычная очередь после ACK не содержит завершённых задач. Обработчик должен быть идемпотентным в промышленной среде: подтверждение брокера не атомарно с внешним бизнес-эффектом.
+### Replay
 
-Инструкция по публикации: [START_HERE.md](START_HERE.md).
+Kafka: 30 of 30 messages were read again by a new consumer group.
+RabbitMQ: no acknowledged messages remained in the queue.
+
+All 28,060 measured messages were processed without
+detected duplicates or missing messages.
+
+## Conclusion
+
+Kafka is suitable for retained event streams and independent
+consumer groups. RabbitMQ is suitable for task queues and
+flexible message routing.
+
+Performance depends on workload and broker configuration.
+These measurements do not represent maximum broker throughput.
+
+[Experiment run and raw results](https://github.com/podushkina/go-broker-comparison/actions/runs/50696129434)
